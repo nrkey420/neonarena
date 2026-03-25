@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Arena FPS</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #18243a 0%, #05070f 65%);
+    }
+
+    #ui {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      color: #dff3ff;
+      text-shadow: 0 0 8px rgba(0, 214, 255, 0.6);
+    }
+
+    #hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(5, 18, 30, 0.65);
+      border: 1px solid rgba(0, 214, 255, 0.5);
+      border-radius: 10px;
+      padding: 10px 12px;
+      line-height: 1.5;
+      font-size: 0.95rem;
+    }
+
+    #status {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      font-size: 1.3rem;
+      max-width: 90vw;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(4px);
+      pointer-events: auto;
+    }
+
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 16px;
+      height: 16px;
+      transform: translate(-50%, -50%);
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 8px rgba(0, 214, 255, 0.9);
+    }
+
+    #crosshair::before {
+      left: 7px;
+      top: 0;
+      width: 2px;
+      height: 16px;
+    }
+
+    #crosshair::after {
+      left: 0;
+      top: 7px;
+      width: 16px;
+      height: 2px;
+    }
+
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="hud">
+      <div><strong>Neon Arena FPS</strong></div>
+      <div>Controls: ←/→ rotate, ↑/↓ move, Space shoot</div>
+      <div id="hp">Player HP: 100 | Enemy HP: 100</div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="status">Defeat the computer opponent.<br />Press <strong>Space</strong> to fire.</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js";
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x03050b, 0.05);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 1.6, 12);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const hemi = new THREE.HemisphereLight(0x62b5ff, 0x0f141b, 1.1);
+    scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xff5ec4, 0.8);
+    dir.position.set(8, 10, 4);
+    scene.add(dir);
+
+    const arenaSize = 26;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(arenaSize, arenaSize, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0f1624, metalness: 0.25, roughness: 0.72 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const wallMaterial = new THREE.MeshStandardMaterial({ color: 0x1f2a42, metalness: 0.25, roughness: 0.45, emissive: 0x0a1220 });
+    const wallHeight = 3;
+    const wallThickness = 0.8;
+
+    function addWall(w, d, x, z) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wallHeight, d), wallMaterial);
+      wall.position.set(x, wallHeight / 2, z);
+      scene.add(wall);
+    }
+
+    addWall(arenaSize, wallThickness, 0, arenaSize / 2);
+    addWall(arenaSize, wallThickness, 0, -arenaSize / 2);
+    addWall(wallThickness, arenaSize, arenaSize / 2, 0);
+    addWall(wallThickness, arenaSize, -arenaSize / 2, 0);
+
+    const pillarGeom = new THREE.CylinderGeometry(0.9, 0.9, 3.1, 12);
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x27395f, emissive: 0x050d1a });
+    [
+      [-5, -3],
+      [4, 5],
+      [-6, 6],
+      [6, -5],
+    ].forEach(([x, z]) => {
+      const p = new THREE.Mesh(pillarGeom, pillarMat);
+      p.position.set(x, 1.55, z);
+      scene.add(p);
+    });
+
+    const enemy = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.7, 1.4, 8, 14),
+      new THREE.MeshStandardMaterial({ color: 0xff3c72, emissive: 0x440012, metalness: 0.1, roughness: 0.35 })
+    );
+    enemy.position.set(0, 1.35, -7);
+    scene.add(enemy);
+
+    const enemyEye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffd3e0 })
+    );
+    enemyEye.position.set(0, 1.55, 0.55);
+    enemy.add(enemyEye);
+
+    const bullets = [];
+    const bulletGeom = new THREE.SphereGeometry(0.11, 10, 10);
+
+    const playerState = {
+      hp: 100,
+      yaw: Math.PI,
+      speed: 8,
+      fireCooldown: 0,
+    };
+
+    const enemyState = {
+      hp: 100,
+      speed: 4.3,
+      fireCooldown: 1.2,
+    };
+
+    const keys = new Set();
+    const hpEl = document.getElementById("hp");
+    const statusEl = document.getElementById("status");
+
+    let gameOver = false;
+
+    function clampToArena(pos) {
+      const limit = arenaSize / 2 - 1.3;
+      pos.x = THREE.MathUtils.clamp(pos.x, -limit, limit);
+      pos.z = THREE.MathUtils.clamp(pos.z, -limit, limit);
+    }
+
+    function updateHUD() {
+      hpEl.textContent = `Player HP: ${Math.max(0, Math.ceil(playerState.hp))} | Enemy HP: ${Math.max(0, Math.ceil(enemyState.hp))}`;
+    }
+
+    function endGame(message) {
+      gameOver = true;
+      statusEl.innerHTML = `${message}<br />Reload to play again.`;
+      statusEl.style.display = "block";
+    }
+
+    function spawnBullet(origin, direction, isPlayer) {
+      const mat = new THREE.MeshBasicMaterial({ color: isPlayer ? 0x7ce0ff : 0xff9aba });
+      const bullet = new THREE.Mesh(bulletGeom, mat);
+      bullet.position.copy(origin);
+      scene.add(bullet);
+      bullets.push({
+        mesh: bullet,
+        velocity: direction.clone().normalize().multiplyScalar(isPlayer ? 18 : 12),
+        life: 2.5,
+        isPlayer,
+      });
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) {
+        event.preventDefault();
+      }
+      keys.add(event.code);
+    });
+
+    document.addEventListener("keyup", (event) => {
+      keys.delete(event.code);
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      const dt = Math.min(clock.getDelta(), 0.03);
+
+      if (!gameOver) {
+        const rotSpeed = 2.4;
+        if (keys.has("ArrowLeft")) {
+          playerState.yaw += rotSpeed * dt;
+        }
+        if (keys.has("ArrowRight")) {
+          playerState.yaw -= rotSpeed * dt;
+        }
+
+        const forward = new THREE.Vector3(Math.sin(playerState.yaw), 0, Math.cos(playerState.yaw));
+
+        if (keys.has("ArrowUp")) {
+          camera.position.addScaledVector(forward, playerState.speed * dt);
+        }
+        if (keys.has("ArrowDown")) {
+          camera.position.addScaledVector(forward, -playerState.speed * dt);
+        }
+
+        clampToArena(camera.position);
+        camera.lookAt(camera.position.clone().add(forward));
+
+        playerState.fireCooldown = Math.max(0, playerState.fireCooldown - dt);
+        if (keys.has("Space") && playerState.fireCooldown <= 0) {
+          const muzzle = camera.position.clone().add(forward.clone().multiplyScalar(1));
+          muzzle.y = 1.4;
+          spawnBullet(muzzle, forward, true);
+          playerState.fireCooldown = 0.28;
+          statusEl.style.display = "none";
+        }
+
+        const toPlayer = camera.position.clone().sub(enemy.position);
+        toPlayer.y = 0;
+        const distance = toPlayer.length();
+        const enemyDir = toPlayer.clone().normalize();
+
+        if (distance > 4.8) {
+          enemy.position.addScaledVector(enemyDir, enemyState.speed * dt);
+          clampToArena(enemy.position);
+        }
+
+        enemy.lookAt(camera.position.x, enemy.position.y, camera.position.z);
+
+        enemyState.fireCooldown = Math.max(0, enemyState.fireCooldown - dt);
+        if (enemyState.fireCooldown <= 0 && distance < 20) {
+          const origin = enemy.position.clone();
+          origin.y = 1.45;
+          const spread = new THREE.Vector3((Math.random() - 0.5) * 0.06, 0, (Math.random() - 0.5) * 0.06);
+          spawnBullet(origin, enemyDir.clone().add(spread), false);
+          enemyState.fireCooldown = 1.15;
+        }
+
+        for (let i = bullets.length - 1; i >= 0; i -= 1) {
+          const b = bullets[i];
+          b.life -= dt;
+          b.mesh.position.addScaledVector(b.velocity, dt);
+
+          const outBounds = Math.abs(b.mesh.position.x) > arenaSize / 2 || Math.abs(b.mesh.position.z) > arenaSize / 2;
+          if (b.life <= 0 || outBounds) {
+            scene.remove(b.mesh);
+            bullets.splice(i, 1);
+            continue;
+          }
+
+          if (b.isPlayer) {
+            if (b.mesh.position.distanceTo(enemy.position) < 1.0) {
+              enemyState.hp -= 17;
+              scene.remove(b.mesh);
+              bullets.splice(i, 1);
+              updateHUD();
+              if (enemyState.hp <= 0) {
+                enemy.visible = false;
+                endGame("You win! Enemy eliminated.");
+              }
+            }
+          } else if (b.mesh.position.distanceTo(camera.position) < 1.0) {
+            playerState.hp -= 13;
+            scene.remove(b.mesh);
+            bullets.splice(i, 1);
+            updateHUD();
+            if (playerState.hp <= 0) {
+              endGame("You were defeated by the bot.");
+            }
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    updateHUD();
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
